@@ -1,0 +1,77 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #faf8f3;
+  --bg-subtle: #f3efe6;
+  --card: #ffffff;
+  --card-hover: #fcfbf8;
+  --border: #e7e1d5;
+  --text: #14221b;
+  --text-muted: #5c6b63;
+  --primary: #1f5e43;
+  --primary-hover: #184b35;
+  --mint: #d8f3e5;
+  --mint-text: #134d34;
+  --accent: #d9822b;
+}
+
+.dark {
+  --bg: #0d1612;
+  --bg-subtle: #13201b;
+  --card: #16231d;
+  --card-hover: #1b2b24;
+  --border: #25382f;
+  --text: #eef5f1;
+  --text-muted: #98aea3;
+  --primary: #34a873;
+  --primary-hover: #2c9364;
+  --mint: #1b3b2d;
+  --mint-text: #93e2bc;
+  --accent: #e59c45;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-card {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.04), 0 6px 16px rgba(17, 24, 39, 0.03);
+}
+
+.surface-subtle {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.input-field {
+  width: 100%;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  color: var(--text);
+  padding: 0.625rem 0.875rem;
+  font-size: 0.925rem;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.input-field:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(31, 94, 67, 0.14);
+}

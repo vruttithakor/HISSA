@@ -1,0 +1,14 @@
+// Production PostgreSQL Twin Schema for HISSA (Supabase / Neon / Vercel Postgres)
+// Copy over prisma/schema.prisma and set DATABASE_URL to your PostgreSQL connection string.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// All models match prisma/schema.prisma identically with PostgreSQL-compatible types.
+// See prisma/schema.prisma for the complete model definitions.

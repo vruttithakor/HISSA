@@ -1,0 +1,532 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  phone        String?
+  avatarColor  String    @default("#246A4B")
+  role         String    @default("USER") // USER | ADMIN
+  plan         String    @default("FREE") // FREE | HISSA_PLUS | PG_OWNER
+  isDemo       Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  profile               Profile?
+  passwordResetTokens   PasswordResetToken[]
+  createdGroups         Group[]                @relation("GroupCreator")
+  groupMemberships      GroupMember[]
+  sentInvitations       Invitation[]           @relation("InvitationSender")
+  createdExpenses       Expense[]              @relation("ExpenseCreator")
+  expensePayments       ExpensePayer[]
+  expenseParticipations ExpenseParticipant[]
+  expenseSplits         ExpenseSplit[]
+  settlementsFrom       Settlement[]           @relation("SettlementFrom")
+  settlementsTo         Settlement[]           @relation("SettlementTo")
+  createdSettlements    Settlement[]           @relation("SettlementCreator")
+  requestsFrom          PaymentRequest[]       @relation("RequestFrom")
+  requestsTo            PaymentRequest[]       @relation("RequestTo")
+  paymentConfirmations  PaymentConfirmation[]
+  loansGiven            PersonalLoan[]         @relation("LoanLender")
+  loansTaken            PersonalLoan[]         @relation("LoanBorrower")
+  loanRepayments        LoanRepayment[]
+  contributions         Contribution[]
+  fundTransactions      FundTransaction[]
+  recurringPaidBy       RecurringExpense[]     @relation("RecurringPayer")
+  recurringCreated      RecurringExpense[]     @relation("RecurringCreator")
+  notifications         Notification[]
+  receipts              Receipt[]
+  activityLogs          ActivityLog[]
+  subscriptions         Subscription[]
+  budgets               Budget[]
+  disputesRaised        Dispute[]              @relation("DisputeRaiser")
+  disputesResolved      Dispute[]              @relation("DisputeResolver")
+
+  @@index([email])
+}
+
+model Profile {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  bio                 String?
+  upiId               String?
+  defaultCurrency     String   @default("INR")
+  notifyExpenses      Boolean  @default(true)
+  notifyRequests      Boolean  @default(true)
+  notifyRecurring     Boolean  @default(true)
+  notifyContributions Boolean  @default(true)
+  privacyShowPhone    Boolean  @default(true)
+  privacyAllowInvites Boolean  @default(true)
+  darkMode            Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  token     String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Group {
+  id              String    @id @default(cuid())
+  name            String
+  description     String?
+  type            String    @default("FRIENDS") // HOSTEL | PG | ROOMMATES | FRIENDS | FAMILY | TRAVEL | OFFICE | CUSTOM
+  currency        String    @default("INR")
+  status          String    @default("ACTIVE") // ACTIVE | CLOSED | ARCHIVED
+  inviteCode      String    @unique
+  tripDestination String?
+  tripStartDate   DateTime?
+  tripEndDate     DateTime?
+  tripBudgetPaise Int?
+  createdById     String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  createdBy         User               @relation("GroupCreator", fields: [createdById], references: [id])
+  members           GroupMember[]
+  invitations       Invitation[]
+  expenses          Expense[]
+  settlements       Settlement[]
+  paymentRequests   PaymentRequest[]
+  funds             GroupFund[]
+  recurringExpenses RecurringExpense[]
+  activityLogs      ActivityLog[]
+  budgets           Budget[]
+  disputes          Dispute[]
+
+  @@index([inviteCode])
+  @@index([createdById])
+}
+
+model GroupMember {
+  id         String    @id @default(cuid())
+  groupId    String
+  userId     String
+  role       String    @default("MEMBER") // ADMIN | MEMBER
+  weightDays Int       @default(30) // Supports mid-month join / stay duration weighting
+  isActive   Boolean   @default(true)
+  joinedAt   DateTime  @default(now())
+  leftAt     DateTime?
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId])
+  @@index([groupId])
+}
+
+model Invitation {
+  id          String   @id @default(cuid())
+  groupId     String
+  email       String
+  code        String   @unique
+  invitedById String
+  status      String   @default("PENDING") // PENDING | ACCEPTED | EXPIRED | CANCELLED
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  group     Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  invitedBy User  @relation("InvitationSender", fields: [invitedById], references: [id])
+
+  @@index([groupId])
+  @@index([email])
+}
+
+model Expense {
+  id                  String   @id @default(cuid())
+  groupId             String
+  title               String
+  description         String?
+  amountPaise         Int // Canonical amount in base minor units (paise)
+  originalAmountMinor Int? // Amount in original travel currency minor units
+  originalCurrency    String   @default("INR")
+  exchangeRateMicro   Int      @default(1000000) // 1.000000 = 1_000_000
+  category            String   @default("Other")
+  paymentMethod       String   @default("UPI") // CASH | UPI | BANK_TRANSFER | CARD | OTHER
+  splitMethod         String   @default("EQUAL") // EQUAL | UNEQUAL | PERCENTAGE | EXACT | SHARES | SELECTED
+  expenseDate         DateTime @default(now())
+  status              String   @default("ACTIVE") // ACTIVE | CANCELLED | REFUNDED | DISPUTED
+  notes               String?
+  isOfflineSynced     Boolean  @default(false)
+  createdById         String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  group           Group                @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdBy       User                 @relation("ExpenseCreator", fields: [createdById], references: [id])
+  payers          ExpensePayer[]
+  participants    ExpenseParticipant[]
+  splits          ExpenseSplit[]
+  receipts        Receipt[]
+  paymentRequests PaymentRequest[]
+  activityLogs    ActivityLog[]
+  disputes        Dispute[]
+
+  @@index([groupId])
+  @@index([expenseDate])
+  @@index([category])
+  @@index([createdById])
+}
+
+model ExpensePayer {
+  id        String @id @default(cuid())
+  expenseId String
+  userId    String
+  paidPaise Int
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([expenseId, userId])
+  @@index([userId])
+}
+
+model ExpenseParticipant {
+  id            String  @id @default(cuid())
+  expenseId     String
+  userId        String?
+  guestName     String?
+  isGuest       Boolean @default(false)
+  isAbsent      Boolean @default(false)
+  shareWeight   Int     @default(1)
+  percentageBps Int? // Basis points (10000 = 100.00%)
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id])
+
+  @@index([expenseId])
+  @@index([userId])
+}
+
+model ExpenseSplit {
+  id        String @id @default(cuid())
+  expenseId String
+  userId    String
+  owedPaise Int
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([expenseId, userId])
+  @@index([userId])
+}
+
+model Settlement {
+  id            String   @id @default(cuid())
+  groupId       String
+  fromUserId    String
+  toUserId      String
+  amountPaise   Int
+  paymentMethod String   @default("UPI")
+  referenceNote String?
+  status        String   @default("CONFIRMED") // CONFIRMED | PENDING | CANCELLED
+  settledAt     DateTime @default(now())
+  createdById   String
+  createdAt     DateTime @default(now())
+
+  group     Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  fromUser  User  @relation("SettlementFrom", fields: [fromUserId], references: [id])
+  toUser    User  @relation("SettlementTo", fields: [toUserId], references: [id])
+  createdBy User  @relation("SettlementCreator", fields: [createdById], references: [id])
+
+  @@index([groupId])
+  @@index([fromUserId])
+  @@index([toUserId])
+}
+
+model PaymentRequest {
+  id                String    @id @default(cuid())
+  groupId           String?
+  fromUserId        String // Payer being requested to pay
+  toUserId          String // Requester who receives money
+  expenseId         String?
+  amountPaise       Int
+  reason            String
+  dueDate           DateTime?
+  attachmentName    String?
+  attachmentNote    String?
+  status            String    @default("PENDING") // PENDING | ACCEPTED | REJECTED | PAYMENT_REPORTED | CONFIRMED | DISPUTED | CANCELLED
+  reportedMethod    String?
+  reportedReference String?
+  reportedAt        DateTime?
+  confirmedAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  group         Group?                @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  fromUser      User                  @relation("RequestFrom", fields: [fromUserId], references: [id])
+  toUser        User                  @relation("RequestTo", fields: [toUserId], references: [id])
+  expense       Expense?              @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  confirmations PaymentConfirmation[]
+  disputes      Dispute[]
+
+  @@index([fromUserId])
+  @@index([toUserId])
+  @@index([groupId])
+  @@index([status])
+}
+
+model PaymentConfirmation {
+  id               String   @id @default(cuid())
+  paymentRequestId String
+  confirmedById    String
+  status           String // REPORTED | CONFIRMED | DISPUTED
+  note             String?
+  createdAt        DateTime @default(now())
+
+  paymentRequest PaymentRequest @relation(fields: [paymentRequestId], references: [id], onDelete: Cascade)
+  confirmedBy    User           @relation(fields: [confirmedById], references: [id])
+
+  @@index([paymentRequestId])
+}
+
+model PersonalLoan {
+  id                String    @id @default(cuid())
+  lenderId          String
+  borrowerId        String
+  amountPaise       Int
+  reason            String
+  loanDate          DateTime  @default(now())
+  dueDate           DateTime?
+  status            String    @default("ACTIVE") // PENDING_CONFIRMATION | ACTIVE | PARTIALLY_REPAID | REPAID | DISPUTED
+  lenderConfirmed   Boolean   @default(false)
+  borrowerConfirmed Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  lender     User            @relation("LoanLender", fields: [lenderId], references: [id])
+  borrower   User            @relation("LoanBorrower", fields: [borrowerId], references: [id])
+  repayments LoanRepayment[]
+
+  @@index([lenderId])
+  @@index([borrowerId])
+}
+
+model LoanRepayment {
+  id               String   @id @default(cuid())
+  loanId           String
+  amountPaise      Int
+  paymentMethod    String   @default("UPI")
+  note             String?
+  paidAt           DateTime @default(now())
+  recordedById     String
+  confirmedByOther Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  loan       PersonalLoan @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  recordedBy User         @relation(fields: [recordedById], references: [id])
+
+  @@index([loanId])
+}
+
+model GroupFund {
+  id                       String    @id @default(cuid())
+  groupId                  String
+  name                     String
+  description              String?
+  targetAmountPaise        Int       @default(0)
+  ruleType                 String    @default("MONTHLY") // DAILY | WEEKLY | MONTHLY | FIXED | CUSTOM
+  defaultContributionPaise Int       @default(0)
+  nextDeadline             DateTime?
+  isVirtualLedger          Boolean   @default(true)
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  group         Group             @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  contributions Contribution[]
+  transactions  FundTransaction[]
+
+  @@index([groupId])
+}
+
+model Contribution {
+  id          String    @id @default(cuid())
+  fundId      String
+  userId      String
+  amountPaise Int
+  periodLabel String // e.g., "December 2026"
+  status      String    @default("PAID") // PENDING | PAID | OVERPAID | WAIVED
+  paidAt      DateTime?
+  note        String?
+  createdAt   DateTime  @default(now())
+
+  fund GroupFund @relation(fields: [fundId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id])
+
+  @@index([fundId])
+  @@index([userId])
+}
+
+model FundTransaction {
+  id            String   @id @default(cuid())
+  fundId        String
+  type          String // CONTRIBUTION | WITHDRAWAL_REQUEST | WITHDRAWAL_APPROVED | WITHDRAWAL_REJECTED | ADJUSTMENT
+  amountPaise   Int
+  description   String
+  requestedById String
+  status        String   @default("COMPLETED") // PENDING | APPROVED | REJECTED | COMPLETED
+  approvalsJson String   @default("[]")
+  createdAt     DateTime @default(now())
+
+  fund        GroupFund @relation(fields: [fundId], references: [id], onDelete: Cascade)
+  requestedBy User      @relation(fields: [requestedById], references: [id])
+
+  @@index([fundId])
+}
+
+model RecurringExpense {
+  id                  String    @id @default(cuid())
+  groupId             String
+  title               String
+  amountPaise         Int
+  category            String    @default("Rent & Utilities")
+  paymentMethod       String    @default("UPI")
+  splitMethod         String    @default("EQUAL")
+  frequency           String    @default("MONTHLY") // WEEKLY | MONTHLY | QUARTERLY | YEARLY
+  nextDueDate         DateTime
+  paidById            String
+  participantIdsJson  String    @default("[]")
+  isActive            Boolean   @default(true)
+  lastGeneratedAt     DateTime?
+  createdById         String
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  group     Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  paidBy    User  @relation("RecurringPayer", fields: [paidById], references: [id])
+  createdBy User  @relation("RecurringCreator", fields: [createdById], references: [id])
+
+  @@index([groupId])
+  @@index([nextDueDate])
+}
+
+model Receipt {
+  id                   String   @id @default(cuid())
+  expenseId            String
+  fileName             String
+  mimeType             String
+  fileSize             Int
+  dataUrl              String
+  ocrText              String?
+  extractedAmountPaise Int?
+  extractedMerchant    String?
+  uploadedById         String
+  createdAt            DateTime @default(now())
+
+  expense    Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  uploadedBy User    @relation(fields: [uploadedById], references: [id])
+
+  @@index([expenseId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String // EXPENSE | REQUEST | SETTLEMENT | RECURRING | CONTRIBUTION | SYSTEM
+  title     String
+  message   String
+  linkUrl   String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model ActivityLog {
+  id          String   @id @default(cuid())
+  groupId     String?
+  expenseId   String?
+  actorId     String
+  action      String
+  entityType  String
+  entityId    String
+  detailsJson String   @default("{}")
+  createdAt   DateTime @default(now())
+
+  group   Group?   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  expense Expense? @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  actor   User     @relation(fields: [actorId], references: [id])
+
+  @@index([groupId])
+  @@index([expenseId])
+  @@index([actorId])
+}
+
+model Subscription {
+  id           String    @id @default(cuid())
+  userId       String
+  plan         String    @default("FREE") // FREE | HISSA_PLUS | PG_OWNER
+  billingCycle String    @default("MONTHLY") // MONTHLY | YEARLY
+  pricePaise   Int       @default(0)
+  status       String    @default("ACTIVE")
+  startedAt    DateTime  @default(now())
+  renewsAt     DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Budget {
+  id                String   @id @default(cuid())
+  userId            String
+  groupId           String?
+  category          String
+  monthlyLimitPaise Int
+  alertThresholdPct Int      @default(80)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group Group? @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([groupId])
+}
+
+model Dispute {
+  id               String   @id @default(cuid())
+  groupId          String?
+  expenseId        String?
+  paymentRequestId String?
+  raisedById       String
+  reason           String
+  status           String   @default("OPEN") // OPEN | RESOLVED | DISMISSED
+  resolutionNote   String?
+  resolvedById     String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  group          Group?          @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  expense        Expense?        @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  paymentRequest PaymentRequest? @relation(fields: [paymentRequestId], references: [id], onDelete: SetNull)
+  raisedBy       User            @relation("DisputeRaiser", fields: [raisedById], references: [id])
+  resolvedBy     User?           @relation("DisputeResolver", fields: [resolvedById], references: [id])
+
+  @@index([groupId])
+  @@index([expenseId])
+  @@index([paymentRequestId])
+}
